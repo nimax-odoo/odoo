@@ -51,6 +51,7 @@ class ApiCyberpuerta(http.Controller):
                 content_type='application/json'
             )
         request.env.user = user
+        all_model_price = request.env['sd.compute.product.price'].sudo().extract_prices()
         product = request.env['product.template'].sudo().search([
             ('default_code', '=', sku)
         ], limit=1)
@@ -64,8 +65,9 @@ class ApiCyberpuerta(http.Controller):
         # 💰 Precio calculado nimax
         produc_id = product.product_variant_id
         # price = product.compute_price_nimax(user.partner_id,user.as_pricelist)
-        price = request.env['product.pricelist.promo.wizard'].sudo().calculate(user.as_pricelist, request.env.company.currency_id, user.partner_id, produc_id, 1.0)
-        
+        productpp = self.env['product.product'].sudo().search([('product_tmpl_id','=',product.id)])
+        row_price = all_model_price.get((user.as_partner_id.id, productpp.id), {})
+        nimax_price_usd = row_price.get('usd', 0)
         
         response = {
             "sku": product.default_code,
@@ -75,7 +77,7 @@ class ApiCyberpuerta(http.Controller):
             "title": product.name,
             "description": product.description_sale or "",
             "currency": request.env.company.currency_id.name, 
-            "price": round(price,2),
+            "price": round(nimax_price_usd,2),
         }
         stocks = product.get_in_store_product_available_qty(user.as_warehouse_ids, user)
         if stocks:
@@ -146,11 +148,14 @@ class ApiCyberpuerta(http.Controller):
         else:
             warehouse_locations_id = warehouse_locations[0].id
         lineas = []
+        all_model_price = request.env['sd.compute.product.price'].sudo().extract_prices()
         for item in products:
             sku = item.get('sku')
             qty = item.get('quantity', 0)
-
             product = env['product.product'].sudo().search([('default_code', '=', sku)], limit=1)
+            row_price = all_model_price.get((user.as_partner_id.id, product.id), {})
+            nimax_price_usd = row_price.get('usd', 0)
+            nimax_price_mxn = row_price.get('mxn', 0)
 
             if not product:
                 self.create_log("create_order", str({"error": f"SKU not found: {sku}"}), user.id, str(data))
@@ -165,14 +170,14 @@ class ApiCyberpuerta(http.Controller):
 
             # 💰 Precio
             pricelist = user.sudo().as_pricelist
-            price = product.sudo().product_tmpl_id.compute_price_nimax(user.partner_id,user.as_pricelist)
+            # price = product.sudo().product_tmpl_id.compute_price_nimax(user.partner_id,user.as_pricelist)
 
-            subtotal += price * qty
+            subtotal += nimax_price_usd * qty
             lineas.append((0, 0, {
                 'product_id': product.id,
                 'as_pricelist_id': pricelist.id,
                 'product_uom_qty': qty,
-                'price_unit': price
+                'price_unit': nimax_price_usd
                 }))
         if lineas:
             order = env['sale.order'].sudo().with_context(
@@ -185,6 +190,7 @@ class ApiCyberpuerta(http.Controller):
                 ).create({
                 'x_studio_orden_de_compra': po_number,
                 'partner_id': partner.id,
+                'currency_aux_id': pricelist.currency_id.id,
                 'as_usuario_final': partner.name,
                 'pricelist_id': user.sudo().as_pricelist.id,
                 'warehouse_id': warehouse_locations_id,
@@ -194,27 +200,27 @@ class ApiCyberpuerta(http.Controller):
             })
             seguidores = [order.partner_id.id, order.user_id.partner_id.id, order.partner_id.commercial_partner_id.id]
             order.message_subscribe(seguidores)  
-            for line in order.order_line:
-                action = line.pricelist_apply()
-                ctx = action['context']
-                wizard = self.env['sale.order.pricelist.wizard']\
-                    .sudo().with_context(ctx)\
-                    .create({})
-                for line_wiz in wizard.pricelist_line:
-                    if line_wiz.sh_pricelist_id == user.as_pricelist:
-                        line_wiz.update_sale_line_unit_price()
-                action_promo = line.promo_apply()
-                ctxpromo = {
-                    'active_ids': [line.id],
-                    'active_model': 'sale.order.line',
-                    'active_id': line.id,
-                }
-                wiz_promo = self.env['as.sale.order.promo.wizard']\
-                    .sudo().with_context(ctxpromo)\
-                    .create({})
+            # for line in order.order_line:
+            #     action = line.pricelist_apply()
+            #     ctx = action['context']
+            #     wizard = self.env['sale.order.pricelist.wizard']\
+            #         .sudo().with_context(ctx)\
+            #         .create({})
+            #     for line_wiz in wizard.pricelist_line:
+            #         if line_wiz.sh_pricelist_id == user.as_pricelist:
+            #             line_wiz.update_sale_line_unit_price()
+            #     action_promo = line.promo_apply()
+            #     ctxpromo = {
+            #         'active_ids': [line.id],
+            #         'active_model': 'sale.order.line',
+            #         'active_id': line.id,
+            #     }
+            #     wiz_promo = self.env['as.sale.order.promo.wizard']\
+            #         .sudo().with_context(ctxpromo)\
+            #         .create({})
                     
-                if wiz_promo.promo_line:
-                    wiz_promo.promo_line[0].update_sale_line_unit_price_promo()
+            #     if wiz_promo.promo_line:
+            #         wiz_promo.promo_line[0].update_sale_line_unit_price_promo()
                     
             order._amount_all_marigin()
             for line in order.order_line:

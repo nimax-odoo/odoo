@@ -387,17 +387,19 @@ class AsResPartner(models.Model):
         for partner in self:
             porcentaje = partner.as_stock_percentaje
             pricelist = partner.property_product_pricelist
-            if partner.parent_id:
-                partner.parent_id.as_stock_percentaje = porcentaje
-                partner.parent_id.property_product_pricelist = pricelist
-            for child in partner.child_ids:
-                child.as_stock_percentaje = porcentaje
-                child.property_product_pricelist = pricelist
-            for partner_user in partner.user_api_ecommerce_ids:
-                partner_user.as_stock_percentaje = porcentaje
-                partner_user.property_product_pricelist = pricelist  
-            if len(partner.user_api_ecommerce_ids) > 0:
-                partner = partner.user_api_ecommerce_ids[0].partner_id
+            companies = self.env['res.company'].sudo().search([])
+            for company in companies:
+                if partner.parent_id:
+                    partner.parent_id.sudo().with_company(company).as_stock_percentaje = porcentaje
+                    partner.parent_id.sudo().with_company(company).property_product_pricelist = pricelist
+                for child in partner.child_ids:
+                    child.sudo().with_company(company).as_stock_percentaje = porcentaje
+                    child.sudo().with_company(company).property_product_pricelist = pricelist
+                for partner_user in partner.user_api_ecommerce_ids:
+                    partner_user.sudo().with_company(company).as_stock_percentaje = porcentaje
+                    partner_user.sudo().with_company(company).property_product_pricelist = pricelist
+                if len(partner.user_api_ecommerce_ids) > 0:
+                    partner = partner.user_api_ecommerce_ids[0].partner_id
             self.env['sd.compute.product.price'].sudo().syn_partner_prices(partner.id, 'Contacto')
 
     # Campos que deben mantenerse sincronizados.
