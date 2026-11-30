@@ -185,7 +185,7 @@ class RequestLogger(models.Model):
 
     def extract_products(self, as_partner_id, default_code, rate_usd):
         list_product = []
-        domain = [('name', '=', as_partner_id.id)]
+        domain = [('name', '=', as_partner_id.id),('product_id.active', '=', True)]
         if default_code:
             domain.append(('product_id.default_code', '=', default_code))
         price_customer = self.env['sd.compute.product.price'].sudo().search(domain)
@@ -195,17 +195,17 @@ class RequestLogger(models.Model):
             list_product.append({
             "product_code": prod_cus.product_id.default_code,
             "product_name": prod_cus.product_id.name,
-            "product_id": prod_cus.product_id.id,
+            # "product_id": prod_cus.product_id.id,
             "reserved_quantity": 0,
             "nimax_price_usd": prod_cus.nimax_price_usd,
             "nimax_price_mxn": prod_cus.nimax_price_mxn,
             "rate_usd": rate_usd,
             "attribute_line_ids": self.get_atribute(prod_cus.product_id.id),
             "pricelist_name": prod_cus.pricelist_id.name,
-            "pricelist_id": prod_cus.pricelist_id.id,
-            "pricelist_currency": prod_cus.pricelist_id.currency_id.name,
+            # "pricelist_id": prod_cus.pricelist_id.id,
+            # "pricelist_currency": prod_cus.pricelist_id.currency_id.name,
             "partner_id": prod_cus.name.id,
-            "partner_name": prod_cus.name.name
+            # "partner_name": prod_cus.name.name
             })
         return list_product
 
