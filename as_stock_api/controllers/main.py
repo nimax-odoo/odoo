@@ -476,115 +476,130 @@ class AsStockAPI(http.Controller):
                 content_type='application/json'
             )
             
-    @http.route('/nimax/stock/postman_collection', type='http', auth='user', methods=['GET'])
+    @http.route('/nimax/stock/postman_collection',type='http',auth='user',methods=['GET'])
     def as_download_postman_collection(self, **kwargs):
-        """
-        Endpoint para descargar la colección de Postman.
-        
-        Returns:
-            Response: Respuesta HTTP con el archivo JSON de la colección de Postman
-        """
-        _logger.info("[as_download_postman_collection] Solicitud de descarga de colección Postman")
-        self._as_log_request('/nimax/stock/postman_collection', 'GET', kwargs, request.env.user)
-        
-        # Verificar que el usuario tenga permisos
-        if not request.env.user:
-            response_data = {'error': 'No autorizado'}
-            self._as_log_response('/nimax/stock/postman_collection', 401, response_data)
-            
-            return Response(
-                json.dumps(response_data),
-                status=401,
-                content_type='application/json'
-            )
-            
+        """Descargar la colección Postman personalizada."""
+
+        endpoint = '/nimax/stock/postman_collection'
+        user = request.env.user
+
+        _logger.info(
+            "[as_download_postman_collection] "
+            "Solicitud de descarga de colección Postman"
+        )
+
+        self._as_log_request(endpoint, 'GET', kwargs, user)
+
         try:
-            # Obtener la ruta del archivo
-            file_path = get_module_path('as_stock_api', 'static/postman', 'as_stock_api_collection.json')
-            
-            if not file_path or not os.path.exists(file_path):
-                _logger.error("[as_download_postman_collection] Archivo no encontrado: %s", file_path)
-                
-                response_data = {'error': 'Archivo no encontrado'}
-                self._as_log_response('/nimax/stock/postman_collection', 404, response_data, request.env.user)
-                
+
+            # Obtener la ruta del módulo
+            module_path = get_module_path('as_stock_api')
+
+            # Construir la ruta completa del archivo
+            file_path = os.path.join(
+                module_path,
+                'static',
+                'postman',
+                'as_stock_api_collection.json'
+            ) if module_path else False
+
+            # Verificar que el archivo exista
+            if not file_path or not os.path.isfile(file_path):
+
+                _logger.error(
+                    "[as_download_postman_collection] "
+                    "Archivo no encontrado: %s",
+                    file_path
+                )
+
+                response_data = {
+                    'error': 'Archivo no encontrado'
+                }
+
+                self._as_log_response(
+                    endpoint, 404, response_data, user
+                )
+
                 return Response(
                     json.dumps(response_data),
                     status=404,
                     content_type='application/json'
                 )
-                
-            # Leer el contenido del archivo
-            with open(file_path, 'r') as file:
-                file_content = file.read()
-                
-            # Personalizar la colección con la API key del usuario
-            if request.env.user.as_api_key and request.env.user.as_api_enabled:
-                collection = json.loads(file_content)
-                # Actualizar la variable api_key con la clave del usuario
-                for variable in collection.get('variable', []):
-                    if variable.get('key') == 'api_key':
-                        variable['value'] = request.env.user.as_api_key
-                
-                # Actualizar descripciones con el campo reserved_quantity
-                for item in collection.get('item', []):
-                    if 'description' in item:
-                        desc = item.get('description', '')
-                        if 'stock' in desc and 'reserved_quantity' not in desc:
-                            item['description'] = f"{desc} La respuesta incluye el campo reserved_quantity que indica la cantidad del producto reservada."
-                        if 'stock' in desc and 'attribute_line_ids' not in desc:
-                            item['description'] = f"{item['description']} También incluye attribute_line_ids con la información de atributos del producto."
-                
-                # Actualizar los métodos de las solicitudes a POST
-                for item in collection.get('item', []):
-                    if 'request' in item and 'method' in item['request']:
-                        # Solo cambiar los métodos GET que acceden al endpoint de stock
-                        if item['request']['method'] == 'GET' and 'url' in item['request']:
-                            url = item['request']['url']
-                            if isinstance(url, dict) and 'path' in url and 'stock' in url.get('path', []):
-                                item['request']['method'] = 'POST'
-                                
-                                # Mover los parámetros de la URL al cuerpo
-                                if 'query' in url:
-                                    body_params = {}
-                                    for param in url.get('query', []):
-                                        if 'key' in param and 'value' in param:
-                                            body_params[param['key']] = param['value']
-                                    
-                                    # Eliminar los parámetros de la URL
-                                    url['query'] = []
-                                    
-                                    # Agregar el cuerpo JSON
-                                    item['request']['body'] = {
-                                        'mode': 'raw',
-                                        'raw': json.dumps(body_params, indent=2),
-                                        'options': {
-                                            'raw': {
-                                                'language': 'json'
-                                            }
-                                        }
-                                    }
-                
-                file_content = json.dumps(collection, indent=2)
-                
-            _logger.info("[as_download_postman_collection] Colección personalizada generada para el usuario %s", request.env.user.name)
-            self._as_log_response('/nimax/stock/postman_collection', 200, {'status': 'success'}, request.env.user)
-                
-            # Devolver el archivo como descarga
+
+            # Leer la colección JSON
+            with open(file_path, 'r', encoding='utf-8') as file:
+                collection = json.load(file)
+
+            # Obtener URL base del servidor
+            base_url = request.httprequest.url_root.rstrip('/')
+
+            # Personalizar variables de Postman
+            for variable in collection.get('variable', []):
+
+                if variable.get('key') == 'base_url':
+                    variable['value'] = base_url
+
+                elif variable.get('key') == 'api_key':
+
+                    if user.as_api_enabled and user.as_api_key:
+                        variable['value'] = user.as_api_key
+                    else:
+                        variable['value'] = 'your_api_key_here'
+
+            # Generar el contenido del archivo
+            file_content = json.dumps(
+                collection,
+                indent=4,
+                ensure_ascii=False
+            )
+
+            _logger.info(
+                "[as_download_postman_collection] "
+                "Colección generada para el usuario %s",
+                user.name
+            )
+
+            self._as_log_response(
+                endpoint,
+                200,
+                {'status': 'success'},
+                user
+            )
+
             return Response(
                 file_content,
+                status=200,
                 headers=[
-                    ('Content-Type', 'application/json'),
-                    ('Content-Disposition', 'attachment; filename=as_stock_api_collection.json')
+                    (
+                        'Content-Type',
+                        'application/json; charset=utf-8'
+                    ),
+                    (
+                        'Content-Disposition',
+                        'attachment; filename="as_stock_api_collection.json"'
+                    ),
+                    (
+                        'Cache-Control',
+                        'no-store, private'
+                    ),
                 ]
             )
-            
-        except Exception as e:
-            _logger.error("[as_download_postman_collection] Error al descargar colección: %s", str(e))
-            
-            response_data = {'error': 'Error interno del servidor'}
-            self._as_log_response('/nimax/stock/postman_collection', 500, response_data, request.env.user)
-            
+
+        except Exception:
+
+            _logger.exception(
+                "[as_download_postman_collection] "
+                "Error al descargar colección"
+            )
+
+            response_data = {
+                'error': 'Error interno del servidor'
+            }
+
+            self._as_log_response(
+                endpoint, 500, response_data, user
+            )
+
             return Response(
                 json.dumps(response_data),
                 status=500,

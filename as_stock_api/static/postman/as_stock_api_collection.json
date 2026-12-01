@@ -1,472 +1,560 @@
 {
-	"info": {
-		"_postman_id": "a5e3f7c8-6d9b-4f8a-9c1e-d8f2e3b1a0c9",
-		"name": "Odoo 15 - API de Stock",
-		"description": "Colección para probar la API de Stock de Odoo 15 desarrollada por Ahorasoft.",
-		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-	},
-	"item": [
-		{
-			"name": "Consultar Stock",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\"\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Consulta el stock disponible de todos los productos en todas las ubicaciones internas."
-			},
-			"response": [
-				{
-					"name": "Respuesta exitosa",
-					"originalRequest": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n  \"api_key\": \"{{api_key}}\"\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/nimax/stock",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"nimax",
-								"stock"
-							]
-						}
-					},
-					"status": "OK",
-					"code": 200,
-					"_postman_previewlanguage": "json",
-					"header": [
-						{
-							"key": "Content-Type",
-							"value": "application/json"
-						}
-					],
-					"cookie": [],
-					"body": "[\n  {\n    \"location\": \"Stock\",\n    \"product_code\": \"PROD001\",\n    \"product_name\": \"[PROD001] Producto A\",\n    \"stock\": 10,\n    \"reserved_quantity\": 2,\n    \"attribute_line_ids\": [\n      {\n        \"id\": 1,\n        \"attribute_id\": 1,\n        \"attribute_name\": \"Color\",\n        \"values\": [\n          {\n            \"id\": 1,\n            \"name\": \"Rojo\"\n          },\n          {\n            \"id\": 2,\n            \"name\": \"Azul\"\n          }\n        ]\n      }\n    ]\n  },\n  {\n    \"location\": \"Stock\",\n    \"product_code\": \"PROD002\",\n    \"product_name\": \"[PROD002] Producto B\",\n    \"stock\": 5,\n    \"reserved_quantity\": 0,\n    \"attribute_line_ids\": []\n  }\n]"
-				}
-			]
-		},
-		{
-			"name": "Consultar Stock por Código de Producto",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\"\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Consulta el stock disponible de un producto específico (por su código) en todas las ubicaciones internas."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock por Ubicación",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"location_id\": {{location_id}}\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Consulta el stock disponible de todos los productos en una ubicación específica."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock por Código de Producto y Ubicación",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\",\n  \"location_id\": {{location_id}}\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Consulta el stock disponible de un producto específico (por su código) en una ubicación específica."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock sin API Key",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Intenta consultar el stock sin proporcionar una API key. Debería devolver un error 401."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock con API Key Inválida",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"invalid_key\"\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Intenta consultar el stock con una API key inválida. Debería devolver un error 403."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock por ID de Producto (Obsoleto)",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"product_id\": {{product_id}}\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					]
-				},
-				"description": "Consulta el stock usando product_id (obsoleto). Se mantiene por compatibilidad pero se recomienda usar default_code."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock (GET - Obsoleto)",
-			"request": {
-				"method": "GET",
-				"header": [],
-				"url": {
-					"raw": "{{base_url}}/nimax/stock?api_key={{api_key}}",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock"
-					],
-					"query": [
-						{
-							"key": "api_key",
-							"value": "{{api_key}}",
-							"description": "Clave API del usuario"
-						}
-					]
-				},
-				"description": "Consulta el stock usando el método GET (obsoleto). Se mantiene por compatibilidad pero se recomienda usar POST."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock con Precios",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\"\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock_with_price",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock_with_price"
-					]
-				},
-				"description": "Consulta el stock disponible de todos los productos con los precios NIMAX calculados según la lista de precios asociada al cliente. Se usará el cliente predeterminado configurado en el usuario API."
-			},
-			"response": [
-				{
-					"name": "Respuesta exitosa",
-					"originalRequest": {
-						"method": "POST",
-						"header": [
-							{
-								"key": "Content-Type",
-								"value": "application/json"
-							}
-						],
-						"body": {
-							"mode": "raw",
-							"raw": "{\n  \"api_key\": \"{{api_key}}\"\n}"
-						},
-						"url": {
-							"raw": "{{base_url}}/nimax/stock_with_price",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"nimax",
-								"stock_with_price"
-							]
-						}
-					},
-					"status": "OK",
-					"code": 200,
-					"_postman_previewlanguage": "json",
-					"header": [
-						{
-							"key": "Content-Type",
-							"value": "application/json"
-						}
-					],
-					"cookie": [],
-					"body": "[\n  {\n    \"location\": \"FREF/Stock\",\n    \"product_code\": \"AD09-00018A-AS\",\n    \"product_name\": \"[AD09-00018A-AS] Bixolon ASSY-MECHANISM-III-R 20\",\n    \"stock\": 33,\n    \"reserved_quantity\": 5,\n    \"nimax_price_usd\": 42.36,\n    \"pricelist_name\": \"Public Pricelist USD\",\n    \"pricelist_id\": 1,\n    \"pricelist_currency\": \"USD\",\n    \"partner_id\": 123,\n    \"partner_name\": \"Nombre del Cliente\",\n    \"attribute_line_ids\": [\n      {\n        \"id\": 1,\n        \"attribute_id\": 1,\n        \"attribute_name\": \"Color\",\n        \"values\": [\n          {\n            \"id\": 1,\n            \"name\": \"Negro\"\n          }\n        ]\n      }\n    ]\n  }\n]"
-				}
-			]
-		},
-		{
-			"name": "Consultar Stock con Precios por Código de Producto",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\"\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock_with_price",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock_with_price"
-					]
-				},
-				"description": "Consulta el stock disponible de un producto específico (por su código) con los precios NIMAX calculados según la lista de precios asociada al cliente. Se usará el cliente predeterminado configurado en el usuario API."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar Stock con Precios por Ubicación",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"location_id\": {{location_id}}\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock_with_price",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock_with_price"
-					]
-				},
-				"description": "Consulta el stock disponible de todos los productos en una ubicación específica con los precios NIMAX calculados según la lista de precios asociada al cliente. Se usará el cliente predeterminado configurado en el usuario API."
-			},
-			"response": []
-		},
-		{
-			"name": "Consultar stock con precios de un producto (cliente predeterminado)",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\"\n}"
-				},
-				"url": {
-					"raw": "{{base_url}}/nimax/stock_with_price",
-					"host": [
-						"{{base_url}}"
-					],
-					"path": [
-						"nimax",
-						"stock_with_price"
-					]
-				},
-				"description": "Consulta el stock disponible de un producto específico (por su código) con los precios NIMAX calculados usando el cliente predeterminado configurado en el usuario API. La respuesta incluye los campos partner_id y partner_name del cliente consultado."
-			},
-			"response": []
-		}
-	],
-	"event": [
-		{
-			"listen": "prerequest",
-			"script": {
-				"type": "text/javascript",
-				"exec": [
-					""
-				]
-			}
-		},
-		{
-			"listen": "test",
-			"script": {
-				"type": "text/javascript",
-				"exec": [
-					""
-				]
-			}
-		}
-	],
-	"variable": [
-		{
-			"key": "base_url",
-			"value": "http://localhost:8069",
-			"type": "string",
-			"description": "URL base de la instancia de Odoo"
-		},
-		{
-			"key": "api_key",
-			"value": "your_api_key_here",
-			"type": "string",
-			"description": "Clave API generada para el usuario"
-		},
-		{
-			"key": "default_code",
-			"value": "PROD001",
-			"type": "string",
-			"description": "Código del producto a consultar"
-		},
-		{
-			"key": "product_id",
-			"value": "1",
-			"type": "string",
-			"description": "ID del producto a consultar (obsoleto)"
-		},
-		{
-			"key": "location_id",
-			"value": "8",
-			"type": "string",
-			"description": "ID de la ubicación a consultar"
-		}
-	]
-} 
+  "info": {
+    "_postman_id": "a5e3f7c8-6d9b-4f8a-9c1e-d8f2e3b1a0c9",
+    "name": "Odoo - API de Stock",
+    "description": "Colección para probar la API de Stock de Odoo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Consultar Stock",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Consulta el stock disponible de todos los productos en todas las ubicaciones internas."
+      },
+      "response": [
+        {
+          "name": "Respuesta exitosa",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"api_key\": \"{{api_key}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/nimax/stock",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "nimax",
+                "stock"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "[\n  {\n    \"location\": \"Stock\",\n    \"product_code\": \"PROD001\",\n    \"product_name\": \"[PROD001] Producto A\",\n    \"stock\": 10,\n    \"reserved_quantity\": 2,\n    \"attribute_line_ids\": [\n      {\n        \"id\": 1,\n        \"attribute_id\": 1,\n        \"attribute_name\": \"Color\",\n        \"values\": [\n          {\n            \"id\": 1,\n            \"name\": \"Rojo\"\n          },\n          {\n            \"id\": 2,\n            \"name\": \"Azul\"\n          }\n        ]\n      }\n    ]\n  },\n  {\n    \"location\": \"Stock\",\n    \"product_code\": \"PROD002\",\n    \"product_name\": \"[PROD002] Producto B\",\n    \"stock\": 5,\n    \"reserved_quantity\": 0,\n    \"attribute_line_ids\": []\n  }\n]"
+        }
+      ]
+    },
+    {
+      "name": "Consultar Stock por Código de Producto",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Consulta el stock disponible de un producto específico (por su código) en todas las ubicaciones internas."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock por Ubicación",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"location_id\": {{location_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Consulta el stock disponible de todos los productos en una ubicación específica."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock por Código de Producto y Ubicación",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\",\n  \"location_id\": {{location_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Consulta el stock disponible de un producto específico (por su código) en una ubicación específica."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock sin API Key",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Intenta consultar el stock sin proporcionar una API key. Debería devolver un error 401."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock con API Key Inválida",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"invalid_key\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Intenta consultar el stock con una API key inválida. Debería devolver un error 403."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock por ID de Producto (Obsoleto)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"product_id\": {{product_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ]
+        },
+        "description": "Consulta el stock usando product_id (obsoleto). Se mantiene por compatibilidad pero se recomienda usar default_code."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock (GET - Obsoleto)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/nimax/stock?api_key={{api_key}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock"
+          ],
+          "query": [
+            {
+              "key": "api_key",
+              "value": "{{api_key}}",
+              "description": "Clave API del usuario"
+            }
+          ]
+        },
+        "description": "Consulta el stock usando el método GET (obsoleto). Se mantiene por compatibilidad pero se recomienda usar POST."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock con Precios",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock_with_price",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock_with_price"
+          ]
+        },
+        "description": "Consulta el stock disponible de todos los productos con los precios NIMAX calculados según la lista de precios asociada al cliente. Se usará el cliente predeterminado configurado en el usuario API."
+      },
+      "response": [
+        {
+          "name": "Respuesta exitosa",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"api_key\": \"{{api_key}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/nimax/stock_with_price",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "nimax",
+                "stock_with_price"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "[\n  {\n    \"location\": \"FREF/Stock\",\n    \"product_code\": \"AD09-00018A-AS\",\n    \"product_name\": \"[AD09-00018A-AS] Bixolon ASSY-MECHANISM-III-R 20\",\n    \"stock\": 33,\n    \"reserved_quantity\": 5,\n    \"nimax_price_usd\": 42.36,\n    \"pricelist_name\": \"Public Pricelist USD\",\n    \"pricelist_id\": 1,\n    \"pricelist_currency\": \"USD\",\n    \"partner_id\": 123,\n    \"partner_name\": \"Nombre del Cliente\",\n    \"attribute_line_ids\": [\n      {\n        \"id\": 1,\n        \"attribute_id\": 1,\n        \"attribute_name\": \"Color\",\n        \"values\": [\n          {\n            \"id\": 1,\n            \"name\": \"Negro\"\n          }\n        ]\n      }\n    ]\n  }\n]"
+        }
+      ]
+    },
+    {
+      "name": "Consultar Precios y productos",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/pricelist",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "pricelist"
+          ]
+        },
+        "description": "Consulta precios y productos mediante /nimax/pricelist, usando la API key del usuario. La colección actual de Postman muestra default_code como posible filtro opcional; su funcionamiento y la estructura de respuesta deben verificarse contra el controlador de Odoo."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock con Precios por Código de Producto",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock_with_price",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock_with_price"
+          ]
+        },
+        "description": "Consulta el stock disponible de un producto específico (por su código) con los precios NIMAX calculados según la lista de precios asociada al cliente. Se usará el cliente predeterminado configurado en el usuario API."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar Stock con Precios por Ubicación",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"location_id\": {{location_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock_with_price",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock_with_price"
+          ]
+        },
+        "description": "Consulta el stock disponible de todos los productos en una ubicación específica con los precios NIMAX calculados según la lista de precios asociada al cliente. Se usará el cliente predeterminado configurado en el usuario API."
+      },
+      "response": []
+    },
+    {
+      "name": "Consultar stock con precios de un producto (cliente predeterminado)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"api_key\": \"{{api_key}}\",\n  \"default_code\": \"{{default_code}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/nimax/stock_with_price",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "nimax",
+            "stock_with_price"
+          ]
+        },
+        "description": "Consulta el stock disponible de un producto específico (por su código) con los precios NIMAX calculados usando el cliente predeterminado configurado en el usuario API. La respuesta incluye los campos partner_id y partner_name del cliente consultado."
+      },
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8069",
+      "type": "string",
+      "description": "URL base de la instancia de Odoo"
+    },
+    {
+      "key": "api_key",
+      "value": "your_api_key_here",
+      "type": "string",
+      "description": "Clave API generada para el usuario"
+    },
+    {
+      "key": "default_code",
+      "value": "PROD001",
+      "type": "string",
+      "description": "Código del producto a consultar"
+    },
+    {
+      "key": "product_id",
+      "value": "1",
+      "type": "string",
+      "description": "ID del producto a consultar (obsoleto)"
+    },
+    {
+      "key": "location_id",
+      "value": "8",
+      "type": "string",
+      "description": "ID de la ubicación a consultar"
+    }
+  ]
+}
