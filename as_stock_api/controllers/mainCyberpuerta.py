@@ -12,7 +12,7 @@ from odoo import http, _
 from odoo.http import request, Response
 from odoo.exceptions import AccessError, ValidationError
 from odoo.modules.module import get_module_path
-from odoo.fields import Date
+from odoo.fields import Date, Datetime
 import base64
 _logger = logging.getLogger(__name__)
 
@@ -289,10 +289,10 @@ class ApiCyberpuerta(http.Controller):
         if not order:
             return Response(json.dumps({"result": 0}),status=400,content_type='application/json')
         order.sd_waybills = waybills
-        order.sd_fecha_guia = fields.Datetime.now() - timedelta(hours=6)
+        order.sd_fecha_guia = Datetime.now() - timedelta(hours=6)
         carrier_id = env['delivery.carrier'].sudo().search([('name','=',carrier)])
         if not carrier_id:
-            delivery_product = self.env['product.product'].sudo().create({'name': carrier})
+            delivery_product = self.env['product.product'].sudo().create({'name': carrier, 'type': 'service'})
             carrier_id = env['delivery.carrier'].sudo().create({'name':carrier,'product_id':delivery_product.id})
         order.carrier_id = carrier_id
         order.sd_carrier_id = carrier_id

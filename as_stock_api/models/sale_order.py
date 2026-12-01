@@ -8,7 +8,7 @@ class SaleOrder(models.Model):
     _inherit = 'sale.order'
     
     sd_waybills = fields.Char('Seguimiento Guia Remisión')
-    sd_carrier_id = fields.Many2one('delivery.carrier',string='Seguimiento Guia Remisión')
+    sd_carrier_id = fields.Many2one('delivery.carrier',string='Paqueteria')
     sd_fecha_guia = fields.Datetime('Fecha Guia Remisión')
 
     def get_extra_print_items(self):
