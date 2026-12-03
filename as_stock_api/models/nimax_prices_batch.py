@@ -13,9 +13,12 @@ class ProductProduct(models.Model):
     _inherit = 'product.product'
 
 
-    def compute_nimax_prices_batch(self, partner, pricelist, promos_disponibles):
+    def compute_nimax_prices_batch(
+        self, partner, pricelist, promos_disponibles
+    ):
         """
         Calcula precios NIMAX para varios productos.
+
         Retorna:
             {
                 product_id: {
@@ -23,27 +26,46 @@ class ProductProduct(models.Model):
                     'promo': False
                 }
             }
+
         No crea ni modifica registros.
+
+        Modo normal:
+            Conserva el comportamiento original.
+
+        Modo estricto:
+            Propaga los errores al procesador de la cola
+            para permitir el rollback y los reintentos.
         """
+
+        strict = self.env.context.get(
+            'nimax_strict_calculation', False
+        )
 
         partner.ensure_one()
         pricelist.ensure_one()
 
         if not self:
             return {}
+
         Product = self.env['product.product'].sudo()
         company = self.env.company
         today = fields.Date.context_today(self)
         Program = self.env['coupon.program'].sudo()
 
-        # 1. Preparar parámetros comerciales por categoría.
+        # ==================================================
+        # 1. PREPARAR PARAMETROS COMERCIALES POR CATEGORIA
+        # ==================================================
+
         parametros = {}
 
         for param in partner.tf_vendor_parameter_ids:
             if param.category_id:
                 parametros[param.category_id.id] = param
 
-        # 2. Seleccionar primera variante de cada plantilla.
+        # ==================================================
+        # 2. SELECCIONAR PRIMERA VARIANTE DE CADA PLANTILLA
+        # ==================================================
+
         variantes = Product.search([
             (
                 'product_tmpl_id',
@@ -64,13 +86,19 @@ class ProductProduct(models.Model):
             p.id for p in primeras.values()
         ])
 
-        # 3. Preparar resultados.
+        # ==================================================
+        # 3. PREPARAR RESULTADOS
+        # ==================================================
+
         precios_base = {}
         sin_promocion = []
         precios_finales = {}
         promos_aplicadas = {}
 
-        # 4. Evaluar promociones.
+        # ==================================================
+        # 4. EVALUAR PROMOCIONES
+        # ==================================================
+
         for product in productos:
 
             promos_aplicadas[product.id] = False
@@ -84,6 +112,7 @@ class ProductProduct(models.Model):
                 continue
 
             try:
+
                 promo = Program.search_promo(
                     product,
                     partner.id,
@@ -92,17 +121,13 @@ class ProductProduct(models.Model):
 
                 if promo and promo[0]:
 
-                    # Precio definido por promoción.
+                    # Precio definido por promocion.
                     precios_finales[product.id] = (
                         promo[1] or 0.0
                     )
 
-                    # Promoción aplicada.
                     promocion = promo[0]
 
-                    # Si es un registro Odoo, guardar su ID.
-                    # Si ya es un ID, conservarlo.
-                    # Si devuelve True, conservar True.
                     promos_aplicadas[product.id] = (
                         promocion.id
                         if hasattr(promocion, 'id')
@@ -113,15 +138,22 @@ class ProductProduct(models.Model):
                     sin_promocion.append(product.id)
 
             except Exception:
+
                 _logger.exception(
                     "Error promoción producto %s",
                     product.id
                 )
 
+                if strict:
+                    raise
+
                 precios_finales[product.id] = 0.0
                 promos_aplicadas[product.id] = False
 
-        # 5. Calcular reglas de lista de precios por lote.
+        # ==================================================
+        # 5. CALCULAR REGLAS DE LISTA DE PRECIOS POR LOTE
+        # ==================================================
+
         rules = {}
 
         productos_normales = Product.browse(
@@ -129,7 +161,9 @@ class ProductProduct(models.Model):
         )
 
         if productos_normales:
+
             try:
+
                 rules = pricelist._compute_price_rule(
                     products=productos_normales,
                     quantity=1,
@@ -138,13 +172,28 @@ class ProductProduct(models.Model):
                 )
 
             except Exception:
+
+                if strict:
+
+                    _logger.exception(
+                        "NIMAX: Error calculando lista "
+                        "de precios en lote. Lista: %s",
+                        pricelist.id,
+                    )
+
+                    raise
+
                 _logger.exception(
                     "Error calculando lista en lote; "
                     "usando cálculo individual de respaldo"
                 )
 
+                # Continúa el código original de respaldo.
+
                 for product in productos_normales:
+
                     try:
+
                         rules.update(
                             pricelist._compute_price_rule(
                                 products=product,
@@ -156,15 +205,23 @@ class ProductProduct(models.Model):
                         )
 
                     except Exception:
+
+                        if strict:
+                            raise
+
                         rules[product.id] = (
                             product.list_price,
                             False
                         )
 
-        # 6. Aplicar fórmula comercial NIMAX.
+        # ==================================================
+        # 6. APLICAR FORMULA COMERCIAL NIMAX
+        # ==================================================
+
         for product in productos_normales:
 
             try:
+
                 param = parametros[
                     product.categ_id.id
                 ]
@@ -175,6 +232,7 @@ class ProductProduct(models.Model):
                 )[0]
 
                 if not price_unit:
+
                     precios_base[product.id] = 0.0
                     continue
 
@@ -186,14 +244,21 @@ class ProductProduct(models.Model):
                 )
 
             except Exception:
+
                 _logger.exception(
                     "Error fórmula NIMAX producto %s",
                     product.id
                 )
 
+                if strict:
+                    raise
+
                 precios_finales[product.id] = 0.0
 
-        # 7. Convertir moneda y aplicar utilidad.
+        # ==================================================
+        # 7. CONVERTIR MONEDA Y APLICAR UTILIDAD
+        # ==================================================
+
         expected = (
             pricelist.expected_earning or 0.0
         )
@@ -202,11 +267,12 @@ class ProductProduct(models.Model):
 
         for product in productos:
 
-            # Productos promocionados ya tienen precio final.
+            # Los productos promocionados ya tienen precio.
             if product.id in precios_finales:
                 continue
 
             try:
+
                 base = precios_base.get(
                     product.id,
                     0.0
@@ -226,14 +292,21 @@ class ProductProduct(models.Model):
                 )
 
             except Exception:
+
                 _logger.exception(
                     "Error precio final producto %s",
                     product.id
                 )
 
+                if strict:
+                    raise
+
                 precios_finales[product.id] = 0.0
 
-        # 8. Retornar precio y promoción por producto.
+        # ==================================================
+        # 8. RETORNAR PRECIO Y PROMOCION POR PRODUCTO
+        # ==================================================
+
         resultado = {}
 
         for product in self:
@@ -243,6 +316,7 @@ class ProductProduct(models.Model):
             )
 
             if primera:
+
                 resultado[product.id] = {
                     'precio': precios_finales.get(
                         primera.id,
@@ -255,6 +329,7 @@ class ProductProduct(models.Model):
                 }
 
             else:
+
                 resultado[product.id] = {
                     'precio': 0.0,
                     'promo': False

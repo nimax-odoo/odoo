@@ -17,7 +17,17 @@
             <field name="code">model.syn_cron_prices()</field>
             <field name="state">code</field>
         </record>
-
+        <record id="ir_cron_nimax_price_queue" model="ir.cron">
+            <field name="name">NIMAX: Procesar cola de recálculo</field>
+            <field name="model_id" ref="model_sd_compute_price_queue_run"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_process_nimax_queue()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">minutes</field>
+            <field name="priority">10</field>
+            <field name="active" eval="True"/>
+            <field name="user_id" ref="base.user_root"/>
+        </record>
 
     </data>
 </odoo>

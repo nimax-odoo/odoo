@@ -2,11 +2,12 @@
 ##############################################################################
 # For copyright and license notices, see __manifest__.py file in root directory
 ##############################################################################
-
+from odoo.exceptions import UserError
 from datetime import date, timedelta
 import logging
 import uuid
 from odoo import api, fields, models, _
+
 
 _logger = logging.getLogger(__name__)
 
@@ -308,8 +309,304 @@ class AsResPartner(models.Model):
         inverse_name='as_partner_id',
         string='Usuarios',
     )
+    as_pricelist_conflict = fields.Boolean(
+        string='Conflicto de listas de precios',
+        compute='_compute_as_pricelist_conflict',
+        store=False,
+        groups='base.group_system,sales_team.group_sale_manager',
+        search='_search_as_pricelist_conflict',
+    )
+
+    as_pricelist_conflict_detail = fields.Text(
+        string='Detalle de inconsistencias',
+        compute='_compute_as_pricelist_conflict',
+        store=False,
+        groups='base.group_system,sales_team.group_sale_manager',
+    )
+
+    def _as_get_pricelist_queue_snapshot(self):
+        """
+        Obtiene la configuracion de listas de precios
+        de los clientes NIMAX en todas las companias.
+        """
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        users = Price.get_users_ids(False)
+
+        eligible_ids = set(
+            users.mapped('as_partner_id').ids
+        )
+
+        companies = self.env['res.company'].sudo().search([])
+
+        groups = {}
+
+        for partner in self.sudo():
+
+            main_partner = partner._as_get_api_main_partner()
+
+            if main_partner.id not in eligible_ids:
+                continue
+
+            members = partner._as_get_api_sync_partners()
+
+            if main_partner.id in groups:
+                groups[main_partner.id] |= members
+            else:
+                groups[main_partner.id] = members
+
+        snapshot = {}
+
+        for partner_id, members in groups.items():
+
+            values = set()
+
+            for company in companies:
+
+                company_members = members.with_company(
+                    company
+                ).with_context(
+                    allowed_company_ids=[company.id]
+                )
+
+                for member in company_members:
+
+                    values.add((
+                        company.id,
+                        member.id,
+                        member.property_product_pricelist.id or False,
+                    ))
+
+            snapshot[partner_id] = values
+
+        return snapshot
+
+    def _as_enqueue_pricelist_changes(self, before):
+        """
+        Genera una unica solicitud por cliente
+        cuando cambia su configuracion de precios.
+        """
+        if not before:
+            return
+
+        Queue = self.env['sd.compute.price.queue'].sudo()
+
+        after = self._as_get_pricelist_queue_snapshot()
+
+        for partner_id, old_values in before.items():
+
+            new_values = after.get(partner_id)
+
+            if new_values is None:
+                continue
+
+            if old_values == new_values:
+                continue
+
+            partner = self.env['res.partner'].sudo().browse(
+                partner_id
+            )
+
+            Queue._enqueue(
+                partner_id=partner.id,
+                source_model='res.partner',
+                source_id=partner.id,
+                source_name=partner.display_name,
+                reason='Modificacion de lista de precios del cliente',
+                changed_fields=['property_product_pricelist'],
+                priority=100,
+            )
+
+            _logger.info(
+                "NIMAX QUEUE | Cambio de lista de precios | "
+                "Cliente=%s | ID=%s",
+                partner.name,
+                partner.id,
+            )
+
+    @api.model
+    def _search_as_pricelist_conflict(self, operator, value):
+        """
+        Permite buscar contactos con inconsistencias
+        de listas de precios entre compañías.
+        """
+
+        if operator == '=':
+            expected = {bool(value)}
+
+        elif operator == '!=':
+            expected = {not bool(value)}
+
+        elif operator == 'in':
+            expected = set(value)
+
+        elif operator == 'not in':
+            expected = {True, False} - set(value)
+
+        else:
+            return NotImplemented
+
+        if expected == {True, False}:
+            return []
+
+        if not expected:
+            return [('id', 'in', [])]
+
+        Partner = self.sudo().with_context(active_test=False)
+        Users = Partner.env['res.users']
+
+        # Obtener únicamente usuarios vinculados
+        # a clientes de la gestión NIMAX.
+        users = Users.search([
+            ('partner_id.as_partner_id', '!=', False),
+        ])
+
+        main_partners = users.mapped(
+            'partner_id.as_partner_id'
+        )
+
+        linked_partners = Partner.search([
+            ('as_partner_id', '!=', False),
+        ])
+
+        candidates = (
+            main_partners | linked_partners
+        )
+
+        conflict_ids = []
+
+        for partner in candidates:
+
+            conflict, details = (
+                partner._as_get_pricelist_conflict_data()
+            )
+
+            if conflict:
+                conflict_ids.append(partner.id)
+
+        if True in expected:
+            return [('id', 'in', conflict_ids)]
+
+        return [('id', 'not in', conflict_ids)]
+    
+    def _as_get_pricelist_conflict_data(self):
+        """
+        Verifica las listas de precios del cliente principal
+        y sus contactos asociados en todas las compañías.
+        """
+        self.ensure_one()
+
+        partner = self.sudo()
+
+        companies = self.env['res.company'].sudo().search([])
+
+        members = partner._as_get_api_sync_partners()
+
+        # No evaluar contactos ajenos a la gestión NIMAX.
+        if not partner.as_partner_id and len(members) <= 1:
+            return False, []
+
+        pricelist_ids = set()
+        details = []
+        invalid_pricelist = False
+
+        for company in companies:
+
+            company_members = members.with_company(
+                company
+            ).with_context(
+                allowed_company_ids=[company.id]
+            )
+
+            details.append(company.name.upper())
+
+            for member in company_members:
+
+                pricelist = member.property_product_pricelist
+
+                pricelist_ids.add(pricelist.id or False)
+
+                if not pricelist:
+                    invalid_pricelist = True
+
+                elif not pricelist.active:
+                    invalid_pricelist = True
+
+                elif (
+                    pricelist.company_id
+                    and len(companies) > 1
+                ):
+                    invalid_pricelist = True
+
+                if pricelist:
+                    description = (
+                        f'{pricelist.name} '
+                        f'({pricelist.currency_id.name}) '
+                        f'[ID: {pricelist.id}]'
+                    )
+
+                    if not pricelist.active:
+                        description += ' - Archivada'
+
+                else:
+                    description = 'Sin lista de precios'
+
+                details.append(
+                    f'  {member.name}: {description}'
+                )
+
+            details.append('')
+
+        conflict = (
+            len(pricelist_ids) > 1
+            or invalid_pricelist
+        )
+
+        return conflict, details
 
 
+    @api.depends(
+        'property_product_pricelist',
+        'as_partner_id',
+        'as_partner_id.property_product_pricelist',
+    )
+    @api.depends_context('company', 'uid')
+    def _compute_as_pricelist_conflict(self):
+
+        companies = self.env['res.company'].sudo().search([])
+
+        can_see_details = (
+            self.env.su
+            or set(companies.ids).issubset(
+                self.env.user.company_ids.ids
+            )
+        )
+
+        for partner in self:
+
+            conflict, details = (
+                partner._as_get_pricelist_conflict_data()
+            )
+
+            partner.as_pricelist_conflict = conflict
+
+            partner.as_pricelist_conflict_detail = False
+
+            if conflict:
+
+                if can_see_details:
+
+                    partner.as_pricelist_conflict_detail = (
+                        '\\n'.join(details)
+                    )
+
+                else:
+
+                    partner.as_pricelist_conflict_detail = _(
+                        "Existen inconsistencias en las listas "
+                        "de precios entre compañías. "
+                        "Contacte con el administrador."
+                    )
     def _as_get_root_partner(self):
         self.ensure_one()
 
@@ -424,20 +721,22 @@ class AsResPartner(models.Model):
 
     def _as_get_api_sync_partners(self):
         """
-        Obtiene el cliente principal y los contactos
+        Obtiene el cliente principal y todos los contactos
         asociados a sus usuarios API/ecommerce.
         """
         self.ensure_one()
 
         main_partner = self._as_get_api_main_partner()
 
-        users = self.env['res.users'].with_context(
+        users = self.env['res.users'].sudo().with_context(
             active_test=False
         ).search([
             ('partner_id.as_partner_id', '=', main_partner.id),
         ])
 
-        return main_partner | users.mapped('partner_id') | self
+        return (
+            main_partner | users.mapped('partner_id') | self
+        )
 
 
     def _as_get_api_sync_values(self):
@@ -453,14 +752,85 @@ class AsResPartner(models.Model):
             ),
         }
 
+    def _as_inherit_api_configuration(self):
+        """
+        Hereda la configuración comercial del cliente
+        predeterminado en todas las compañías.
+        """
+        companies = self.env['res.company'].sudo().search([])
+
+        for partner in self:
+
+            main_partner = partner.as_partner_id
+
+            if not main_partner:
+                continue
+
+            pricelist_ids = set()
+
+            for company in companies:
+
+                main = main_partner.with_company(company).with_context(
+                    allowed_company_ids=[company.id]
+                )
+
+                pricelist_ids.add(
+                    main.property_product_pricelist.id or False
+                )
+
+            if len(pricelist_ids) != 1 or False in pricelist_ids:
+
+                raise UserError(_(
+                    "El cliente %s tiene listas de precios diferentes "
+                    "entre compañías. Debe unificar su configuración "
+                    "antes de asociar nuevos usuarios."
+                ) % main_partner.display_name)
+
+            pricelist = self.env['product.pricelist'].sudo().browse(
+                next(iter(pricelist_ids))
+            ).exists()
+
+            if (
+                not pricelist
+                or not pricelist.active
+                or (pricelist.company_id and len(companies) > 1)
+            ):
+                raise UserError(_(
+                    "El cliente debe tener una lista activa "
+                    "y compatible con todas las compañías."
+                ))
+
+            partner.with_context(
+                as_skip_partner_sync=True
+            ).write({
+                'as_stock_percentaje': main_partner.as_stock_percentaje,
+            })
+
+            for company in companies:
+
+                member = partner.with_company(company).with_context(
+                    allowed_company_ids=[company.id],
+                    as_skip_partner_sync=True,
+                )
+
+                if member.property_product_pricelist.id != pricelist.id:
+
+                    member.write({
+                        'property_product_pricelist': pricelist.id,
+                    })
 
     def _as_sync_api_partners(self, sync_vals):
         """
-        Sincroniza los campos entre el cliente principal
-        y todos los contactos de sus usuarios API.
+        Sincroniza la configuración del cliente principal
+        y sus contactos API/ecommerce.
+
+        La lista de precios debe ser la misma en todas
+        las compañías de NIMAX.
         """
         if not sync_vals:
             return
+
+        companies = self.env['res.company'].sudo().search([])
 
         processed_ids = set()
 
@@ -475,27 +845,95 @@ class AsResPartner(models.Model):
 
             partners = partner._as_get_api_sync_partners()
 
-            partners_to_update = self.env['res.partner']
+            # Verificar si pertenece a la gestión API/ecommerce.
+            is_managed = bool(
+                partner.as_partner_id
+                or self.env['res.users'].sudo().search_count([
+                    ('partner_id.as_partner_id', '=', main_partner.id),
+                ], limit=1)
+            )
 
-            for member in partners:
+            # 1. Sincronizar los campos que no son
+            # dependientes de la compañía.
+            common_vals = {
+                field_name: value
+                for field_name, value in sync_vals.items()
+                if field_name != 'property_product_pricelist'
+            }
 
-                for field_name, new_value in sync_vals.items():
+            if common_vals:
 
-                    current_value = member[field_name]
+                partners_to_update = partners.filtered(
+                    lambda p: any(
+                        p[field_name] != value
+                        for field_name, value in common_vals.items()
+                    )
+                )
 
-                    if member._fields[field_name].type == 'many2one':
-                        current_value = current_value.id or False
-                        new_value = new_value or False
+                if partners_to_update:
 
-                    if current_value != new_value:
-                        partners_to_update |= member
-                        break
+                    partners_to_update.with_context(
+                        as_skip_partner_sync=True
+                    ).write(common_vals)
 
-            if partners_to_update:
+            # 2. Sincronización de listas de precios.
+            if 'property_product_pricelist' not in sync_vals:
+                continue
 
-                partners_to_update.with_context(
-                    as_skip_partner_sync=True
-                ).write(sync_vals)
+            pricelist_id = sync_vals['property_product_pricelist']
+
+            # No modificar la configuración multicompañía
+            # de contactos ajenos a la gestión NIMAX.
+            if not is_managed:
+                continue
+
+            pricelist = self.env['product.pricelist'].sudo().browse(
+                pricelist_id
+            ).exists()
+
+            if not pricelist or not pricelist.active:
+
+                raise UserError(_(
+                    "Debe seleccionar una lista de precios activa."
+                ))
+
+            if pricelist.company_id and len(companies) > 1:
+
+                raise UserError(_(
+                    "La lista de precios debe estar compartida "
+                    "entre todas las compañías."
+                ))
+
+            # 3. Aplicar exactamente la misma lista en
+            # todas las compañías.
+            for company in companies:
+
+                company_partners = partners.with_company(
+                    company
+                ).with_context(
+                    allowed_company_ids=[company.id],
+                    as_skip_partner_sync=True,
+                )
+
+                partners_to_update = company_partners.filtered(
+                    lambda p:
+                    p.property_product_pricelist.id != pricelist.id
+                )
+
+                if partners_to_update:
+
+                    partners_to_update.write({
+                        'property_product_pricelist': pricelist.id,
+                    })
+
+                    _logger.info(
+                        "NIMAX SYNC | Cliente=%s | Empresa=%s | "
+                        "Lista=%s | Contactos=%s",
+                        main_partner.id,
+                        company.name,
+                        pricelist.display_name,
+                        partners_to_update.ids,
+                    )
 
 
     @api.model_create_multi
@@ -506,59 +944,61 @@ class AsResPartner(models.Model):
         if self.env.context.get('as_skip_partner_sync'):
             return partners
 
-        # Los nuevos contactos heredan la configuración
-        # de su cliente predeterminado.
-        for partner in partners:
-
-            if partner.as_partner_id:
-
-                sync_vals = (
-                    partner.as_partner_id._as_get_api_sync_values()
-                )
-
-                partner.with_context(
-                    as_skip_partner_sync=True
-                ).write(sync_vals)
+        partners._as_inherit_api_configuration()
 
         return partners
 
 
     def write(self, vals):
 
+        before = {}
+
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        generate_queue = (
+            'property_product_pricelist' in vals
+            and not vals.get('as_partner_id')
+            and not self.env.context.get('as_skip_partner_sync')
+            and not self.env.context.get(
+                'as_skip_nimax_partner_queue'
+            )
+            and Price._nimax_queue_enabled()
+        )
+
+        # 1. Obtener la configuracion original.
+        if generate_queue:
+
+            before = self._as_get_pricelist_queue_snapshot()
+
+        # 2. Guardar los cambios.
         res = super().write(vals)
 
-        # Evitar recursividad infinita.
+        # Evitar recursividad.
         if self.env.context.get('as_skip_partner_sync'):
             return res
 
-        # Si cambia el cliente predeterminado,
-        # heredar su configuración.
-        if 'as_partner_id' in vals:
+        # 3. Heredar configuracion al asociar un cliente.
+        if 'as_partner_id' in vals and vals.get('as_partner_id'):
 
-            for partner in self:
+            self._as_inherit_api_configuration()
 
-                if partner.as_partner_id:
+            return res
 
-                    sync_vals = (
-                        partner.as_partner_id._as_get_api_sync_values()
-                    )
-
-                    partner.with_context(
-                        as_skip_partner_sync=True
-                    ).write(sync_vals)
-
-            if vals.get('as_partner_id'):
-                return res
-
-        # Obtener únicamente los campos modificados.
+        # 4. Obtener campos que deben sincronizarse.
         sync_vals = {
             field_name: vals[field_name]
             for field_name in self._AS_SYNC_FIELDS
             if field_name in vals
         }
 
-        # Sincronizar cliente principal y usuarios asociados.
+        # 5. Sincronizar contactos y companias.
         if sync_vals:
+
             self._as_sync_api_partners(sync_vals)
+
+        # 6. Generar solicitud despues de sincronizar.
+        if generate_queue and before:
+
+            self._as_enqueue_pricelist_changes(before)
 
         return res

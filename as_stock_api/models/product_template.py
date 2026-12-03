@@ -12,16 +12,49 @@ class ProductTemplate(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        product = super().create(vals_list)
-        product_id = self.env['product.product'].sudo().search([('product_tmpl_id','=',product.id)],limit=1)
-        self.env['sd.compute.product.price'].sudo().syn_product_prices(product_id, 'Producto')
-        return product
-    
+
+        templates = super().create(vals_list)
+
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        for template, vals in zip(templates, vals_list):
+
+            products = template.product_variant_ids
+
+            if not Price._nimax_queue_enabled():
+                products = products[:1]
+
+            Price.syn_product_prices(
+                products,
+                fuente='Creación de producto',
+                changed_fields=list(vals.keys()),
+                source=template,
+            )
+
+        return templates
+
+
     def write(self, vals):
-        res = super().write(vals)
-        product_id = self.env['product.product'].sudo().search([('product_tmpl_id','=',self.id)],limit=1)
-        self.env['sd.compute.product.price'].sudo().syn_product_prices(product_id, 'Producto')
-        return res
+
+        result = super().write(vals)
+
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        for template in self:
+
+            products = template.product_variant_ids
+
+            if not Price._nimax_queue_enabled():
+                products = products[:1]
+
+            Price.syn_product_prices(
+                products,
+                fuente='Modificación de producto',
+                changed_fields=list(vals.keys()),
+                source=template,
+            )
+
+        return result
 
     def compute_price_nimax(self,partner,pricelist):
         # Calcular el precio NIMAX
@@ -277,14 +310,36 @@ class ProductProduct(models.Model):
     
     @api.model_create_multi
     def create(self, vals_list):
-        product = super().create(vals_list)
-        self.env['sd.compute.product.price'].sudo().syn_product_prices(product.id, 'Producto')
-        return product
-    
+
+        products = super().create(vals_list)
+
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        for product, vals in zip(products, vals_list):
+
+            Price.syn_product_prices(
+                product,
+                fuente='Creación de variante',
+                changed_fields=list(vals.keys()),
+                source=product,
+            )
+
+        return products
+
+
     def write(self, vals):
-        res = super().write(vals)
-        self.env['sd.compute.product.price'].sudo().syn_product_prices(self.id, 'Producto')
-        return res
+
+        result = super().write(vals)
+
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        Price.syn_product_prices(
+            self,
+            fuente='Modificación de variante',
+            changed_fields=list(vals.keys()),
+        )
+
+        return result
     
     def get_location_alternative(self, location_id):
         self.ensure_one()

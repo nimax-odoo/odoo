@@ -26,6 +26,29 @@ class RequestLogger(models.Model):
     fuente = fields.Char(string='Fuente', required=True)
     promo_id = fields.Many2one('coupon.program', string='Promoción Aplicada', readonly=True)
 
+    def _nimax_lock_calculation(self):
+        """
+        Evita que dos procesos calculen precios
+        NIMAX simultáneamente.
+        """
+
+        self.env.cr.execute(
+            "SELECT pg_try_advisory_xact_lock(%s, %s)",
+            (193701, 19001),
+        )
+
+        if not self.env.cr.fetchone()[0]:
+            raise UserError(
+                "Actualmente se están actualizando los precios "
+                "NIMAX. Intente nuevamente en unos segundos."
+            )
+        
+    def _nimax_queue_enabled(self):
+        value = self.env['ir.config_parameter'].sudo().get_param(
+            'nimax.price.queue.enabled',
+            'False',
+        )
+        return str(value).lower() in ('true', '1')
 
     def get_users_ids(self, partner_id=False):
         domain = []
@@ -75,7 +98,7 @@ class RequestLogger(models.Model):
                     mxn_currency = self.env['res.currency'].sudo().search([('name', '=', 'MXN')], limit=1)
                     usd_currency = self.env['res.currency'].sudo().search([('name', '=', 'USD')], limit=1)
                     price_usd = pricelist_id.currency_id._convert(from_amount=price,to_currency=usd_currency,company=self.env.company,date=fields.Datetime.now())
-                    price_mxn = pricelist_id.currency_id._convert(from_amount=price,to_currency=mxn_currency,company=self.env.company,date=fields.Datetime.now())
+                    # price_mxn = pricelist_id.currency_id._convert(from_amount=price,to_currency=mxn_currency,company=self.env.company,date=fields.Datetime.now())
                     if price is None or price == 0:
                         continue
                     vals = {
@@ -83,7 +106,7 @@ class RequestLogger(models.Model):
                         'product_id': product.id,
                         'pricelist_id': pricelist_id.id,
                         'nimax_price_usd': price_usd,
-                        'nimax_price_mxn': price_mxn,
+                        # 'nimax_price_mxn': price_mxn,
                         'date_update': fields.Datetime.now(),
                         'fuente': fuente,
                     }
@@ -105,9 +128,48 @@ class RequestLogger(models.Model):
         promos_disponibles = self.env['coupon.program'].sudo().search_promo_disponibles()
         self.compute_price_fast(promo_ids = promos_disponibles, fuente='Cron')
 
-    def syn_product_prices(self, product_id, fuente):
-        promos_disponibles = self.env['coupon.program'].sudo().search_promo_disponibles()
-        self.compute_price_fast(product_id=product_id, promo_ids = promos_disponibles, fuente=fuente)
+    def syn_product_prices(self,product_id,fuente,changed_fields=None,source=None,):
+        Product = self.env['product.product'].sudo()
+        if isinstance(product_id, models.BaseModel):
+            products = Product.browse(product_id.ids)
+        elif isinstance(product_id, int):
+            products = Product.browse(product_id)
+        elif isinstance(product_id, (list, tuple, set)):
+            products = Product.browse(list(product_id))
+        else:
+            return
+        products = products.exists()
+        if not products:
+            return
+        # Mantener el funcionamiento actual mientras
+        # la cola no esté habilitada.
+        if not self._nimax_queue_enabled():
+            promos_disponibles = (
+                self.env['coupon.program']
+                .sudo()
+                .search_promo_disponibles()
+            )
+            return self.sudo().compute_price_fast(
+                product_records=products,
+                promo_ids=promos_disponibles,
+                fuente=fuente,
+            )
+        # Nuevo procesamiento mediante cola.
+        Queue = self.env['sd.compute.price.queue']
+        products = products.filtered(
+            lambda p: p.active and p.is_storable
+        )
+        for product in products:
+            origin = source or product
+            Queue._enqueue(
+                product_id=product.id,
+                source_model=origin._name,
+                source_id=origin.id,
+                source_name=origin.display_name,
+                reason=f'Recálculo desde {fuente}',
+                changed_fields=changed_fields or [],
+                priority=10,
+            )
 
 
     def syn_partner_prices(self, partner_id, fuente):
@@ -149,7 +211,7 @@ class RequestLogger(models.Model):
                 "stock": 0,
                 "reserved_quantity": 0,
                 "nimax_price_usd": prod_cus.nimax_price_usd,
-                "nimax_price_mxn": prod_cus.nimax_price_mxn,
+                # "nimax_price_mxn": prod_cus.nimax_price_mxn,
                 "rate_usd": rate_usd,
                 "attribute_line_ids": self.get_atribute(prod_cus.product_id.id),
                 "pricelist_name": prod_cus.pricelist_id.name,
@@ -198,7 +260,7 @@ class RequestLogger(models.Model):
             # "product_id": prod_cus.product_id.id,
             "reserved_quantity": 0,
             "nimax_price_usd": prod_cus.nimax_price_usd,
-            "nimax_price_mxn": prod_cus.nimax_price_mxn,
+            # "nimax_price_mxn": prod_cus.nimax_price_mxn,
             "rate_usd": rate_usd,
             "attribute_line_ids": self.get_atribute(prod_cus.product_id.id),
             "pricelist_name": prod_cus.pricelist_id.name,
@@ -215,6 +277,10 @@ class RequestLogger(models.Model):
 
 
     def compute_price_fast(self,product_id=False,partner_id=False,promo_ids=False,fuente='Cron',product_records=None,user_records=None,):
+
+        # Protección contra cálculos simultáneos.
+        self._nimax_lock_calculation()
+
         Price = self.env['sd.compute.product.price'].sudo()
         Users = self.env['res.users'].sudo()
         Product = self.env['product.product'].sudo()
@@ -352,7 +418,11 @@ class RequestLogger(models.Model):
                 )
 
                 prices = (
-                    con_descuento.compute_nimax_prices_batch(
+                    con_descuento.with_context(
+                        nimax_strict_calculation=self.env.context.get(
+                            'nimax_strict_calculation', False
+                        )
+                    ).compute_nimax_prices_batch(
                         partner,
                         pricelist,
                         []
@@ -489,14 +559,14 @@ class RequestLogger(models.Model):
                             )
 
                         # ACTUALIZAR PRECIO MXN
-                        if float_compare(
-                            existing_price.nimax_price_mxn,
-                            price_mxn,
-                            precision_rounding=mxn.rounding,
-                        ) != 0:
-                            cambios['nimax_price_mxn'] = (
-                                price_mxn
-                            )
+                        # if float_compare(
+                        #     existing_price.nimax_price_mxn,
+                        #     price_mxn,
+                        #     precision_rounding=mxn.rounding,
+                        # ) != 0:
+                        #     cambios['nimax_price_mxn'] = (
+                        #         price_mxn
+                        #     )
 
                         # ACTUALIZAR PROMOCIÓN
                         if (
@@ -545,7 +615,7 @@ class RequestLogger(models.Model):
                             'product_id': product.id,
                             'pricelist_id': pricelist.id,
                             'nimax_price_usd': price_usd,
-                            'nimax_price_mxn': price_mxn,
+                            # 'nimax_price_mxn': price_mxn,
                             'promo_id': promo_aplicada_id,
                             'date_update': now,
                             'fuente': fuente,

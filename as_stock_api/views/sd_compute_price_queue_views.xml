@@ -1,0 +1,344 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<odoo>
+  <record id="view_nimax_price_queue_list" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.list</field>
+    <field name="model">sd.compute.price.queue</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0" decoration-danger="state == 'error'" decoration-info="state == 'processing'" default_order="write_date desc, id desc">
+        <field name="scope_key" optional="hide"/>
+        <field name="scope" optional="hide"/>
+        <field name="product_id"/>
+        <field name="partner_id"/>
+        <field name="requested_version" string="Solicitudes" optional="hide"/>
+        <field name="processed_version" optional="hide"/>
+        <field name="priority" optional="hide"/>
+        <field name="first_pending_at" optional="hide"/>
+        <field name="last_requested_at"/>
+        <field name="last_requested_by" optional="hide"/>
+        <field name="state" widget="badge" decoration-warning="state == 'pending'" decoration-info="state == 'processing'" decoration-success="state == 'done'" decoration-danger="state == 'error'"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_nimax_price_queue_form" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.form</field>
+    <field name="model">sd.compute.price.queue</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <field name="state" widget="statusbar" statusbar_visible="pending,processing,done,error"/>
+        </header>
+        <sheet>
+          <div class="oe_title">
+            <h1>
+              <field name="scope_key"/>
+            </h1>
+          </div>
+          <group>
+            <group string="Alcance">
+              <field name="scope"/>
+              <field name="product_id"/>
+              <field name="partner_id"/>
+              <field name="priority"/>
+            </group>
+            <group string="Control y auditoría">
+              <field name="requested_version"/>
+              <field name="processing_version"/>
+              <field name="processed_version"/>
+              <field name="first_pending_at"/>
+              <field name="last_requested_at"/>
+              <field name="last_requested_by"/>
+            </group>
+          </group>
+          <group invisible="not last_error"><field name="last_error"/></group><notebook>
+            <page string="Historial de modificaciones" name="events">
+              <field name="event_ids" readonly="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="version"/>
+                  <field name="requested_at"/>
+                  <field name="requested_by"/>
+                  <field name="reason"/>
+                  <field name="source_model" optional="show"/>
+                  <field name="source_id" optional="show"/>
+                  <field name="source_name" optional="show"/>
+                  <field name="changed_fields" optional="show"/>
+                  <field name="priority" optional="hide"/>
+                </list>
+                <form create="0" edit="0" delete="0">
+                  <group>
+                    <field name="version"/>
+                    <field name="requested_at"/>
+                    <field name="requested_by"/>
+                    <field name="reason"/>
+                    <field name="source_model"/>
+                    <field name="source_id"/>
+                    <field name="source_name"/>
+                    <field name="changed_fields"/>
+                    <field name="priority"/>
+                  </group>
+                </form>
+              </field>
+            </page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_nimax_price_queue_search" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.search</field>
+    <field name="model">sd.compute.price.queue</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="scope_key"/>
+        <field name="product_id"/>
+        <field name="partner_id"/>
+        <field name="last_requested_by"/>
+        <filter name="pending" string="Pendientes" domain="[('state','=','pending')]"/>
+        <filter name="processing" string="Procesando" domain="[('state','=','processing')]"/>
+        <filter name="done" string="Completados" domain="[('state','=','done')]"/>
+        <filter name="error" string="Errores" domain="[('state','=','error')]"/>
+        <separator/>
+        <filter name="high_priority" string="Prioridad alta o urgente" domain="[('priority','&gt;=',50)]"/>
+        <group>
+          <filter name="group_state" string="Estado" context="{'group_by':'state'}"/>
+          <filter name="group_scope" string="Alcance" context="{'group_by':'scope'}"/>
+          <filter name="group_priority" string="Prioridad" context="{'group_by':'priority'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+  <record id="action_nimax_price_queue" model="ir.actions.act_window">
+    <field name="name">Cola de recálculo</field>
+    <field name="res_model">sd.compute.price.queue</field>
+    <field name="view_mode">list,form</field>
+    <field name="view_id" ref="view_nimax_price_queue_list"/>
+    <field name="search_view_id" ref="view_nimax_price_queue_search"/>
+  </record>
+  <menuitem id="menu_nimax_price_queue" name="Cola de recálculo" parent="menu_nimax_price_queue_root" action="action_nimax_price_queue" sequence="20" />
+  <record id="view_nimax_queue_run_line_form" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.run.line.form</field>
+    <field name="model">sd.compute.price.queue.run.line</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <sheet>
+          <group>
+            <group>
+              <field name="run_id"/>
+              <field name="sequence"/>
+              <field name="group_number"/>
+              <field name="state"/>
+            </group>
+            <group>
+              <field name="product_count"/>
+              <field name="partner_count"/>
+              <field name="total"/>
+            </group>
+          </group>
+          <group string="Resultado de ejecución"><group><field name="real_calculated"/><field name="real_created"/><field name="real_updated"/><field name="real_unchanged"/></group><group><field name="real_seconds"/><field name="real_attempts"/><field name="real_error"/></group></group><notebook>
+            <page string="Productos">
+              <field name="product_detail" nolabel="1"/>
+            </page>
+            <page string="Clientes y listas">
+              <field name="partner_detail" nolabel="1"/>
+            </page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_nimax_queue_run_list" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.run.list</field>
+    <field name="model">sd.compute.price.queue.run</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0" decoration-warning="state == 'partial' or blocked_total &gt; 0" decoration-danger="state == 'error'" default_order="write_date desc, id desc">
+        <field name="reference"/>
+        <field name="planned_at"/>
+        <field name="requested_by" optional="hide"/>
+        <field name="company_id" optional="hide"/>
+        <field name="state" widget="badge"/>
+        <field name="raw_total" optional="hide"/>
+        <field name="unique_total"/>
+        <field name="progress" widget="progressbar"/><field name="avoided_total" optional="hide"/>
+        <field name="blocked_total"/>
+        <field name="batch_count" optional="hide"/>
+      <field name="calculated_total"/><field name="failed_total"/><field name="duration_total"/></list>
+    </field>
+  </record>
+  <record id="view_nimax_queue_run_form" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.run.form</field>
+    <field name="model">sd.compute.price.queue.run</field>
+    <field name="arch" type="xml">
+      <form create="0" edit="0" delete="0">
+        <header>
+          <field name="state" widget="statusbar" statusbar_visible="planned,processing,done,partial,error"/>
+        </header>
+        <sheet>
+          <h1>
+            <field name="reference"/>
+          </h1>
+          <group>
+            <group>
+              <field name="company_id"/>
+              <field name="planned_at"/>
+              <field name="requested_by"/>
+              <field name="batch_count"/>
+            </group>
+            <group>
+              <field name="raw_total"/>
+              <field name="unique_total"/>
+              <field name="avoided_total"/>
+              <field name="blocked_total"/>
+              <field name="max_pairs"/>
+              <field name="max_products"/>
+            </group>
+          </group>
+          <group string="Resultados de ejecución"><group><field name="progress" widget="progressbar"/><field name="calculated_total"/><field name="created_total"/><field name="updated_total"/><field name="unchanged_total"/><field name="failed_total"/></group><group><field name="started_at"/><field name="finished_at"/><field name="duration_total"/><field name="last_error"/></group></group><notebook>
+            <page string="Lotes">
+              <field name="line_ids" context="{'form_view_ref': 'as_stock_api.view_nimax_queue_run_line_form'}" nolabel="1">
+                <list create="0" edit="0" delete="0">
+                  <field name="sequence"/>
+                  <field name="group_number" optional="hide"/>
+                  <field name="product_count" optional="hide"/>
+                  <field name="partner_count" optional="hide"/>
+                  <field name="total"/>
+                  <field name="state"/>
+                <field name="real_calculated"/><field name="real_seconds"/><field name="real_attempts" optional="hide"/><field name="real_error" optional="hide"/></list>
+              </field>
+            </page>
+            <page string="Solicitudes y versiones">
+              <field name="snapshot_detail" nolabel="1"/>
+              <field name="job_ids" widget="many2many_tags"/>
+            </page>
+            <page string="Bloqueos comerciales">
+              <field name="blocked_detail" nolabel="1"/>
+            </page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="view_nimax_queue_run_search" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.run.search</field>
+    <field name="model">sd.compute.price.queue.run</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="reference"/>
+        <field name="requested_by"/>
+        <field name="company_id"/>
+        <filter name="blocked" string="Con bloqueos" domain="[('blocked_total','&gt;',0)]"/>
+      </search>
+    </field>
+  </record>
+  <record id="action_nimax_queue_run" model="ir.actions.act_window">
+    <field name="name">Historial de ejecuciones</field>
+    <field name="res_model">sd.compute.price.queue.run</field>
+    <field name="view_mode">list,form</field>
+    <field name="view_id" ref="view_nimax_queue_run_list"/>
+    <field name="search_view_id" ref="view_nimax_queue_run_search"/>
+  </record>
+  <menuitem id="menu_nimax_queue_run" name="Historial de ejecuciones" parent="menu_nimax_price_queue_root" action="action_nimax_queue_run" sequence="30" />
+  <record id="view_nimax_queue_run_form_diagnostic" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.run.form.diagnostic</field>
+    <field name="model">sd.compute.price.queue.run</field>
+    <field name="active" eval="False"/>
+    <field name="inherit_id" ref="as_stock_api.view_nimax_queue_run_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//notebook" position="inside">
+        <page string="Pruebas de cálculo" name="nimax_diagnostics">
+          <div class="alert alert-info" role="status">Estadísticas de diagnóstico. Los precios se revierten; no representan una ejecución comercial confirmada.</div>
+          <group>
+            <group>
+              <field name="diagnostic_passed_batches"/>
+              <field name="diagnostic_failed_batches"/>
+              <field name="diagnostic_calculated"/>
+              <field name="diagnostic_progress" widget="progressbar"/>
+              <field name="diagnostic_seconds"/>
+            </group>
+            <group>
+              <field name="diagnostic_created"/>
+              <field name="diagnostic_updated"/>
+              <field name="diagnostic_unchanged"/>
+            </group>
+          </group>
+        </page>
+      </xpath>
+      <xpath expr="//field[@name='line_ids']/list/field[@name='state']" position="after">
+        <field name="diagnostic_state" optional="show"/>
+        <field name="calculated_count" optional="show"/>
+        <field name="duration_seconds" optional="show"/>
+        <field name="attempt_count" optional="hide"/>
+      </xpath>
+    </field>
+  </record>
+  <record id="view_nimax_queue_run_line_form_diagnostic" model="ir.ui.view">
+    <field name="name">sd.compute.price.queue.run.line.form.diagnostic</field>
+    <field name="model">sd.compute.price.queue.run.line</field>
+    <field name="active" eval="False"/>
+    <field name="inherit_id" ref="as_stock_api.view_nimax_queue_run_line_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//notebook" position="inside">
+        <page string="Resultado de prueba" name="nimax_diagnostic_result">
+          <div class="alert alert-info" role="status">Prueba de cálculo sin confirmación de precios.</div>
+          <group>
+            <group>
+              <field name="diagnostic_state"/>
+              <field name="attempt_count"/>
+              <field name="started_at"/>
+              <field name="finished_at"/>
+              <field name="duration_seconds"/>
+            </group>
+            <group>
+              <field name="calculated_count"/>
+              <field name="created_count"/>
+              <field name="updated_count"/>
+              <field name="unchanged_count"/>
+            </group>
+          </group>
+          <group invisible="not error_message">
+            <field name="error_message"/>
+          </group>
+        </page>
+      </xpath>
+    </field>
+  </record>
+  <record id="view_nimax_queue_prices_list" model="ir.ui.view">
+    <field name="name">sd.compute.product.price.nimax.queue.list</field>
+    <field name="model">sd.compute.product.price</field>
+    <field name="priority" eval="90"/>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0" default_order="write_date desc, id desc">
+        <field name="name" string="Cliente"/>
+        <field name="product_id"/>
+        <field name="pricelist_id"/>
+        <field name="nimax_price_usd" string="Precio USD" widget="float"/>
+        <field name="promo_id" optional="show"/>
+        <field name="date_update"/>
+        <field name="fuente" optional="hide"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_nimax_queue_prices_search" model="ir.ui.view">
+    <field name="name">sd.compute.product.price.nimax.queue.search</field>
+    <field name="model">sd.compute.product.price</field>
+    <field name="priority" eval="90"/>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name" string="Cliente"/>
+        <field name="product_id"/>
+        <field name="pricelist_id"/>
+        <field name="promo_id"/>
+        <group>
+          <filter name="by_customer" string="Cliente" context="{'group_by':'name'}"/>
+          <filter name="by_product" string="Producto" context="{'group_by':'product_id'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+  <record id="action_nimax_queue_prices" model="ir.actions.act_window">
+    <field name="name">Precios calculados</field>
+    <field name="res_model">sd.compute.product.price</field>
+    <field name="view_mode">list</field>
+    <field name="view_id" ref="view_nimax_queue_prices_list"/>
+    <field name="search_view_id" ref="view_nimax_queue_prices_search"/>
+  </record>
+  <menuitem id="menu_nimax_queue_prices" name="Precios calculados" parent="menu_nimax_price_queue_root" action="action_nimax_queue_prices" sequence="10" />
+</odoo>

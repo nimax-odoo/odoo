@@ -1203,7 +1203,7 @@ class AsStockAPI(http.Controller):
                         'stock': available_qty,
                         'reserved_quantity': quant['reserved_quantity'],
                         'nimax_price_usd': round(nimax_price_usd, 2),
-                        'nimax_price_mxn': round(nimax_price_usd * rate, 2),
+                        # 'nimax_price_mxn': round(nimax_price_usd * rate, 2),
                         'rate_usd': round(rate, 4),
                         'attribute_line_ids': attribute_lines
                     }

@@ -2,3 +2,7 @@ id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_match_locations,match_locations,model_match_locations,,1,1,1,1
 access_request_logger,request_logger,model_request_logger,,1,1,1,1
 access_sd_compute_product_price,sd_compute_product_price,model_sd_compute_product_price,,1,1,1,1
+access_sd_compute_price_queue,sd_compute_price_queue,model_sd_compute_price_queue,,1,1,1,1
+access_sd_compute_price_queue_event,sd_compute_price_queue_event,model_sd_compute_price_queue_event,,1,1,1,1
+access_sd_compute_price_queue_run,sd_compute_price_queue_run,model_sd_compute_price_queue_run,,1,1,1,1
+access_sd_compute_price_queue_run_line,sd_compute_price_queue_run_line,model_sd_compute_price_queue_run_line,,1,1,1,1

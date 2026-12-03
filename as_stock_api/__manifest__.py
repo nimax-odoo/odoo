@@ -20,6 +20,7 @@
         "views/request_logger.xml",
         "views/res_partner.xml",
         "views/sd_compute_product_price.xml",
+        "views/sd_compute_price_queue_views.xml",
         "data/cron.xml",
     ],
     'installable': True,

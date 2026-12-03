@@ -13,7 +13,7 @@
                     <field name="promo_id" force_save="1"/>
                     <field name="currency_id"/>
                     <field name="nimax_price_usd"/>
-                    <field name="nimax_price_mxn"/>
+                    <!-- <field name="nimax_price_mxn"/> -->
                     <field name="create_date"/>
                     <field name="write_date"/>
                     <field name="date_update"/>
@@ -44,11 +44,12 @@
             <field name="view_mode">list</field>
             <field name="search_view_id" ref="sd_compute_product_price_search_view"/>
         </record>
+        <menuitem id="menu_nimax_price_queue_root" name="Gestion de Precios" sequence="200" parent="sale.product_menu_catalog"/>
         <menuitem id="menu_sd_compute_product_price"
                   name="Cálculo de Precios de Productos"
                   action="action_sd_compute_product_price"
-                  parent="sale.menu_sale_config"
-                  sequence="20"/>
+                  parent="menu_nimax_price_queue_root"
+                  sequence="1"/>
 
         <record model="ir.actions.server" id="action_compute_price_api">
             <field name="name">Calcular precios API</field>

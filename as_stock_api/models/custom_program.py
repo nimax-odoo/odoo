@@ -30,6 +30,96 @@ class CouponProgram(models.Model):
         'PRICE_UNIT_USD',
     }
 
+    @api.model
+    def _nimax_enqueue_scopes(self, scopes, source_ids=None):
+        """
+        Solicita el recálculo automático de las combinaciones
+        producto/cliente afectadas por una promoción.
+        """
+
+        Price = self.env['sd.compute.product.price'].sudo()
+
+        # Mantener el funcionamiento actual hasta activar la cola.
+        if not Price._nimax_queue_enabled():
+            return self._nimax_recalculate_scopes(scopes)
+
+        Queue = self.env['sd.compute.price.queue'].sudo()
+
+        afectados = defaultdict(set)
+
+        # Consolidar alcances anteriores y posteriores.
+        for scope in scopes:
+            productos = scope['productos']
+            clientes = scope['clientes']
+
+            if not productos or not clientes:
+                continue
+
+            for partner_id in clientes:
+                afectados[partner_id].update(productos)
+
+        if not afectados:
+            return
+
+        users = Price.get_users_ids(False)
+
+        clientes_validos = set(
+            users.mapped('as_partner_id').ids
+        )
+
+        productos_validos = set(
+            Price.get_product_ids(False).ids
+        )
+
+        source_ids = source_ids or []
+        source_id = source_ids[0] if len(source_ids) == 1 else False
+
+        solicitudes = 0
+
+        for partner_id, productos in sorted(afectados.items()):
+
+            if partner_id not in clientes_validos:
+                continue
+
+            productos_ids = productos & productos_validos
+
+            if not productos_ids:
+                continue
+
+            vals = {
+                'partner_id': partner_id,
+                'source_model': 'coupon.program',
+                'source_id': source_id,
+                'reason': 'Modificación automática de promoción',
+                'priority': 100,
+            }
+
+            # Si afecta todos los productos del cliente,
+            # generar una única solicitud.
+            if productos_ids == productos_validos:
+
+                Queue._enqueue(**vals)
+                solicitudes += 1
+
+                continue
+
+            # Solicitar únicamente los productos afectados.
+            for product_id in sorted(productos_ids):
+
+                Queue._enqueue(
+                    product_id=product_id,
+                    **vals,
+                )
+
+                solicitudes += 1
+
+        _logger.info(
+            "NIMAX COLA PROMOCIONES: %s solicitudes registradas",
+            solicitudes,
+        )
+
+        return solicitudes
+
     def _nimax_get_scope(
         self, product_ids=None, partner_ids=None
     ):
@@ -326,24 +416,24 @@ class CouponProgram(models.Model):
         ):
             return super().write(vals)
 
-        # 1. Alcance ANTES del cambio.
+        # Alcance anterior.
         scopes_antes = [
             promo._nimax_get_scope()
             for promo in self
         ]
 
-        # 2. Guardar los cambios.
         result = super().write(vals)
 
-        # 3. Alcance DESPUÉS del cambio.
+        # Alcance posterior.
         scopes_despues = [
             promo._nimax_get_scope()
             for promo in self
         ]
 
-        # 4. Recalcular afectados anteriores y nuevos.
-        self._nimax_recalculate_scopes(
-            scopes_antes + scopes_despues
+        # Recálculo automático mediante cola.
+        self._nimax_enqueue_scopes(
+            scopes_antes + scopes_despues,
+            source_ids=self.ids,
         )
 
         return result
@@ -353,31 +443,45 @@ class CouponProgram(models.Model):
 
         records = super().create(vals_list)
 
-        if not self.env.context.get(
-            'skip_nimax_promo_recalc'
-        ):
+        if not self.env.context.get('skip_nimax_promo_recalc'):
+
             scopes = [
                 promo._nimax_get_scope()
                 for promo in records
             ]
 
-            self._nimax_recalculate_scopes(scopes)
+            records._nimax_enqueue_scopes(
+                scopes,
+                source_ids=records.ids,
+            )
 
         return records
 
     def unlink(self):
 
-        scopes = [
-            promo._nimax_get_scope()
-            for promo in self
-        ]
+        skip = self.env.context.get(
+            'skip_nimax_promo_recalc'
+        )
+
+        source_ids = self.ids
+
+        scopes = []
+
+        if not skip:
+
+            scopes = [
+                promo._nimax_get_scope()
+                for promo in self
+            ]
 
         result = super().unlink()
 
-        if not self.env.context.get(
-            'skip_nimax_promo_recalc'
-        ):
-            self._nimax_recalculate_scopes(scopes)
+        if not skip:
+
+            self.env['coupon.program']._nimax_enqueue_scopes(
+                scopes,
+                source_ids=source_ids,
+            )
 
         return result
 

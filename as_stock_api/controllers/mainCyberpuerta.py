@@ -155,7 +155,7 @@ class ApiCyberpuerta(http.Controller):
             product = env['product.product'].sudo().search([('default_code', '=', sku)], limit=1)
             row_price = all_model_price.get((user.as_partner_id.id, product.id), {})
             nimax_price_usd = row_price.get('usd', 0)
-            nimax_price_mxn = row_price.get('mxn', 0)
+            # nimax_price_mxn = row_price.get('mxn', 0)
 
             if not product:
                 self.create_log("create_order", str({"error": f"SKU not found: {sku}"}), user.id, str(data))
