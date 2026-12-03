@@ -60,7 +60,7 @@ class RequestLogger(models.Model):
     def get_product_ids(self,product_id = False):
         product_ids = product_id
         if not product_ids:
-            domain = [('id', '!=', False),('is_storable', '=', True)]
+            domain = [('id', '!=', False),('is_storable', '=', True),('active', '=', True)]
             product_ids = self.env['product.product'].search(domain)
         return product_ids
 
@@ -98,7 +98,7 @@ class RequestLogger(models.Model):
                     mxn_currency = self.env['res.currency'].sudo().search([('name', '=', 'MXN')], limit=1)
                     usd_currency = self.env['res.currency'].sudo().search([('name', '=', 'USD')], limit=1)
                     price_usd = pricelist_id.currency_id._convert(from_amount=price,to_currency=usd_currency,company=self.env.company,date=fields.Datetime.now())
-                    # price_mxn = pricelist_id.currency_id._convert(from_amount=price,to_currency=mxn_currency,company=self.env.company,date=fields.Datetime.now())
+                    price_mxn = pricelist_id.currency_id._convert(from_amount=price,to_currency=mxn_currency,company=self.env.company,date=fields.Datetime.now())
                     if price is None or price == 0:
                         continue
                     vals = {
@@ -106,7 +106,7 @@ class RequestLogger(models.Model):
                         'product_id': product.id,
                         'pricelist_id': pricelist_id.id,
                         'nimax_price_usd': price_usd,
-                        # 'nimax_price_mxn': price_mxn,
+                        'nimax_price_mxn': price_mxn,
                         'date_update': fields.Datetime.now(),
                         'fuente': fuente,
                     }
@@ -211,7 +211,7 @@ class RequestLogger(models.Model):
                 "stock": 0,
                 "reserved_quantity": 0,
                 "nimax_price_usd": prod_cus.nimax_price_usd,
-                # "nimax_price_mxn": prod_cus.nimax_price_mxn,
+                "nimax_price_mxn": round(prod_cus.nimax_price_usd * rate_usd, 2),
                 "rate_usd": rate_usd,
                 "attribute_line_ids": self.get_atribute(prod_cus.product_id.id),
                 "pricelist_name": prod_cus.pricelist_id.name,
@@ -258,9 +258,9 @@ class RequestLogger(models.Model):
             "product_code": prod_cus.product_id.default_code,
             "product_name": prod_cus.product_id.name,
             # "product_id": prod_cus.product_id.id,
-            "reserved_quantity": 0,
+            # "reserved_quantity": 0,
             "nimax_price_usd": prod_cus.nimax_price_usd,
-            # "nimax_price_mxn": prod_cus.nimax_price_mxn,
+            "nimax_price_mxn": round(prod_cus.nimax_price_usd * rate_usd, 2),
             "rate_usd": rate_usd,
             "attribute_line_ids": self.get_atribute(prod_cus.product_id.id),
             "pricelist_name": prod_cus.pricelist_id.name,
@@ -559,14 +559,14 @@ class RequestLogger(models.Model):
                             )
 
                         # ACTUALIZAR PRECIO MXN
-                        # if float_compare(
-                        #     existing_price.nimax_price_mxn,
-                        #     price_mxn,
-                        #     precision_rounding=mxn.rounding,
-                        # ) != 0:
-                        #     cambios['nimax_price_mxn'] = (
-                        #         price_mxn
-                        #     )
+                        if float_compare(
+                            existing_price.nimax_price_mxn,
+                            price_mxn,
+                            precision_rounding=mxn.rounding,
+                        ) != 0:
+                            cambios['nimax_price_mxn'] = (
+                                price_mxn
+                            )
 
                         # ACTUALIZAR PROMOCIÓN
                         if (
@@ -615,7 +615,7 @@ class RequestLogger(models.Model):
                             'product_id': product.id,
                             'pricelist_id': pricelist.id,
                             'nimax_price_usd': price_usd,
-                            # 'nimax_price_mxn': price_mxn,
+                            'nimax_price_mxn': price_mxn,
                             'promo_id': promo_aplicada_id,
                             'date_update': now,
                             'fuente': fuente,

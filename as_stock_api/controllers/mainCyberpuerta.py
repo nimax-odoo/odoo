@@ -289,7 +289,7 @@ class ApiCyberpuerta(http.Controller):
         if not order:
             return Response(json.dumps({"result": 0}),status=400,content_type='application/json')
         order.sd_waybills = waybills
-        order.sd_fecha_guia = Datetime.now() - timedelta(hours=6)
+        order.sd_fecha_guia = Datetime.now()
         carrier_id = env['delivery.carrier'].sudo().search([('name','=',carrier)])
         if not carrier_id:
             delivery_product = self.env['product.product'].sudo().create({'name': carrier, 'type': 'service'})

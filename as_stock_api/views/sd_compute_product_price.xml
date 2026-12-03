@@ -13,7 +13,7 @@
                     <field name="promo_id" force_save="1"/>
                     <field name="currency_id"/>
                     <field name="nimax_price_usd"/>
-                    <!-- <field name="nimax_price_mxn"/> -->
+                    <field name="nimax_price_mxn"/>
                     <field name="create_date"/>
                     <field name="write_date"/>
                     <field name="date_update"/>

@@ -1004,8 +1004,8 @@ class AsStockAPI(http.Controller):
             self._as_log_response('/nimax/stock_with_price', 200, response_data, user)
         
         # Construir dominio de búsqueda
-        # domain = [('quantity', '>', 0)]  # Solo productos con stock positivo
-        domain = []  # Solo productos con stock positivo
+        domain = [('quantity', '>', 0)]  # Solo productos con stock positivo
+        # domain = []  # Solo productos con stock positivo
         domain_alternativo = []  # Solo productos con stock positivo
         
         # Filtrar por código de producto si se proporciona
@@ -1203,7 +1203,7 @@ class AsStockAPI(http.Controller):
                         'stock': available_qty,
                         'reserved_quantity': quant['reserved_quantity'],
                         'nimax_price_usd': round(nimax_price_usd, 2),
-                        # 'nimax_price_mxn': round(nimax_price_usd * rate, 2),
+                        'nimax_price_mxn': round(nimax_price_usd * rate, 2),
                         'rate_usd': round(rate, 4),
                         'attribute_line_ids': attribute_lines
                     }
@@ -1317,9 +1317,9 @@ class AsStockAPI(http.Controller):
                 item['partner_name'] = partner.name
                 products_list.append(item['product_id'])
                 
-            #agregar los productos que no esten solo precios
-            for prod_price in request.env['sd.compute.product.price'].sudo().extract_product(locations_product, user.as_partner_id, warehouse_locations, default_code,location_id, rate):
-                result.append(prod_price)
+            # #agregar los productos que no esten solo precios
+            # for prod_price in request.env['sd.compute.product.price'].sudo().extract_product(locations_product, user.as_partner_id, warehouse_locations, default_code,location_id, rate):
+            #     result.append(prod_price)
                 
                 
             user.set_sync_lock()

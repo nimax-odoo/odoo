@@ -12,50 +12,66 @@ class ProductTemplate(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-
         templates = super().create(vals_list)
-
         Price = self.env['sd.compute.product.price'].sudo()
-
         for template, vals in zip(templates, vals_list):
-
             products = template.product_variant_ids
-
             if not Price._nimax_queue_enabled():
                 products = products[:1]
-
-            Price.syn_product_prices(
-                products,
-                fuente='Creación de producto',
-                changed_fields=list(vals.keys()),
-                source=template,
-            )
-
+            Price.syn_product_prices(products,fuente='Creación de producto',changed_fields=list(vals.keys()),source=template,)
         return templates
 
-
     def write(self, vals):
-
-        result = super().write(vals)
-
+        if self.env.context.get('skip_nimax_product_write_queue'):
+            return super().write(vals)
+        # Únicos campos que generan recálculo de precios.
+        nimax_fields = {'list_price', 'categ_id'}
+        fields_to_check = nimax_fields.intersection(vals)
+        # Si no se modifican campos comerciales,
+        # guardar normalmente sin generar solicitudes.
+        if not fields_to_check:
+            return super().write(vals)
+        # Guardar los valores anteriores.
+        previous_values = {
+            template.id: {
+                'list_price': template.list_price,
+                'categ_id': template.categ_id.id,
+            }
+            for template in self
+        }
+        # Ejecutar la modificación.
+        result = super(
+            ProductTemplate,
+            self.with_context(skip_nimax_product_write_queue=True)
+        ).write(vals)
         Price = self.env['sd.compute.product.price'].sudo()
-
+        queue_enabled = Price._nimax_queue_enabled()
         for template in self:
-
+            old_values = previous_values[template.id]
+            changed_fields = []
+            # Verificar si realmente cambió el precio.
+            if 'list_price' in fields_to_check:
+                if template.list_price != old_values['list_price']:
+                    changed_fields.append('list_price')
+            # Verificar si realmente cambió la categoría.
+            if 'categ_id' in fields_to_check:
+                if template.categ_id.id != old_values['categ_id']:
+                    changed_fields.append('categ_id')
+            # Si los valores siguen iguales, no recalcular.
+            if not changed_fields:
+                continue
             products = template.product_variant_ids
-
-            if not Price._nimax_queue_enabled():
+            if not queue_enabled:
                 products = products[:1]
-
+            if not products:
+                continue
             Price.syn_product_prices(
                 products,
                 fuente='Modificación de producto',
-                changed_fields=list(vals.keys()),
+                changed_fields=changed_fields,
                 source=template,
             )
-
         return result
-
     def compute_price_nimax(self,partner,pricelist):
         # Calcular el precio NIMAX
         for productt in self:
@@ -307,38 +323,89 @@ class ProductTemplate(models.Model):
 
 class ProductProduct(models.Model):
     _inherit = 'product.product'
-    
+
     @api.model_create_multi
     def create(self, vals_list):
-
         products = super().create(vals_list)
-
         Price = self.env['sd.compute.product.price'].sudo()
-
         for product, vals in zip(products, vals_list):
-
             Price.syn_product_prices(
                 product,
                 fuente='Creación de variante',
                 changed_fields=list(vals.keys()),
                 source=product,
             )
-
         return products
 
-
     def write(self, vals):
-
-        result = super().write(vals)
-
+        # Evitar solicitudes duplicadas entre plantilla y variante.
+        if self.env.context.get('skip_nimax_product_write_queue'):
+            return super().write(vals)
+        # Únicos campos que generan recálculo.
+        nimax_fields = {'list_price', 'lst_price', 'categ_id'}
+        fields_to_check = nimax_fields.intersection(vals)
+        if not fields_to_check:
+            return super().write(vals)
+        templates = self.mapped('product_tmpl_id')
+        # Guardar valores anteriores de las plantillas.
+        previous_values = {
+            template.id: {
+                'list_price': template.list_price,
+                'categ_id': template.categ_id.id,
+            }
+            for template in templates
+        }
+        previous_variant_prices = {
+            product.id: product.lst_price
+            for product in self
+        } if 'lst_price' in fields_to_check else {}
+        # Guardar sin generar solicitudes internas duplicadas.
+        result = super(
+            ProductProduct,
+            self.with_context(skip_nimax_product_write_queue=True)
+        ).write(vals)
         Price = self.env['sd.compute.product.price'].sudo()
+        for template in templates:
+            old_values = previous_values[template.id]
+            changed_fields = []
+            # Verificar cambio real del precio base.
+            if fields_to_check.intersection({'list_price', 'lst_price'}):
+                if template.list_price != old_values['list_price']:
+                    changed_fields.append(
+                        'list_price'
+                        if 'list_price' in fields_to_check
+                        else 'lst_price'
+                    )
+            # Verificar cambio real de categoría.
+            if 'categ_id' in fields_to_check:
+                if template.categ_id.id != old_values['categ_id']:
+                    changed_fields.append('categ_id')
+            # Si cambia el precio base o categoría,
+            # todas las variantes están afectadas.
+            products = template.product_variant_ids if changed_fields else (
+                self.env['product.product']
+            )
+            # Verificar también el precio de venta de la variante.
+            if 'lst_price' in fields_to_check:
+                changed_variants = self.filtered(
+                    lambda product: (
+                        product.product_tmpl_id == template
+                        and product.lst_price !=
+                        previous_variant_prices[product.id]
+                    )
+                )
+                if changed_variants:
+                    products |= changed_variants
 
-        Price.syn_product_prices(
-            self,
-            fuente='Modificación de variante',
-            changed_fields=list(vals.keys()),
-        )
-
+                    if 'lst_price' not in changed_fields:
+                        changed_fields.append('lst_price')
+            if not changed_fields or not products:
+                continue
+            Price.syn_product_prices(
+                products,
+                fuente='Modificación de variante',
+                changed_fields=changed_fields,
+            )
         return result
     
     def get_location_alternative(self, location_id):
